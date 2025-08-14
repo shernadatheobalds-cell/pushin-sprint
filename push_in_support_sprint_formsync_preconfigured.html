@@ -1,0 +1,304 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Push-In Support — 5-Min Sprint (Pre-Configured Sheet Sync)</title>
+<style>
+  :root{--bg:#0f172a;--panel:#0b1220;--border:rgba(148,163,184,.25);--muted:#a1a1aa;--ok:#22c55e;--bad:#ef4444;--ink:#e5e7eb;}
+  *{box-sizing:border-box} body{margin:0;background:linear-gradient(180deg,#0f172a 0%,#111827 100%);color:var(--ink);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial}
+  .wrap{max-width:900px;margin:0 auto;padding:24px}
+  .card{background:rgba(17,24,39,.85);border:1px solid var(--border);border-radius:16px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  h1{margin:0 0 8px;font-size:28px}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .col{flex:1 1 280px}
+  label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
+  input, textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--panel);color:var(--ink)}
+  button{padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--panel);color:var(--ink);cursor:pointer}
+  button.primary{background:var(--ok);border-color:transparent;color:#052e16;font-weight:700}
+  .q{font-size:20px;line-height:1.4}
+  .options{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
+  .opt{padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--panel);cursor:pointer}
+  .opt.correct{outline:2px solid var(--ok)} .opt.wrong{outline:2px solid var(--bad)}
+  .meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px}
+  .pill{font-size:12px;color:#a3e635;background:#052e16;border:1px solid #16a34a;padding:4px 8px;border-radius:999px}
+  .muted{color:var(--muted);font-size:13px}
+  .hidden{display:none}
+  .center{display:flex;justify-content:center;align-items:center}
+  .score{font-weight:800;font-size:22px}
+  .timer{font-variant-numeric:tabular-nums;font-size:22px}
+  .footer{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+  .hint{margin-top:8px;color:var(--muted)}
+  .small{font-size:12px;color:var(--muted)}
+  canvas{background:#fff;border-radius:12px;padding:8px}
+  .hr{height:1px;background:var(--border);margin:12px 0}
+  .banner{font-size:13px;padding:8px 12px;border-radius:10px;background:#052e16;border:1px solid #16a34a;color:#a3e635;margin-bottom:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="card" id="setup">
+    <h1>Push-In Support — 5-Min Sprint</h1>
+    <div class="banner">This copy is <strong>pre-configured</strong> to post to your Google Sheet. No setup needed.</div>
+    <p class="muted">Enter your name, optional team, and the session code you announce.</p>
+    <div class="row">
+      <div class="col">
+        <label>Your name</label>
+        <input id="name" placeholder="First & Last"/>
+      </div>
+      <div class="col">
+        <label>Team (optional)</label>
+        <input id="team" placeholder="Eg. Grade 7"/>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div class="col">
+        <label>Session code (given by facilitator)</label>
+        <input id="session" placeholder="Eg. AUG13-PM"/>
+      </div>
+      <div class="col">
+        <label>Timer length</label>
+        <input id="seconds" value="300"/>
+        <div class="small">Default is 300 seconds (5:00).</div>
+      </div>
+    </div>
+    <div class="footer">
+      <div class="muted">Sheet Sync: <span id="syncState">Checking…</span></div>
+      <button class="primary" id="start">Start Sprint</button>
+    </div>
+    <div class="hr"></div>
+    <p class="small">Content source: ARMS Push-In Support 25-26.</p>
+  </section>
+
+  <section class="card hidden" id="play">
+    <div class="meta">
+      <div><span class="pill" id="pill">Question</span></div>
+      <div class="muted">Session: <span id="seshTxt">—</span> • <span id="syncState2">Sync ON</span></div>
+      <div><span class="timer" id="timer">05:00</span></div>
+    </div>
+    <div class="hr"></div>
+    <div class="q" id="question">Loading…</div>
+    <div id="options" class="options"></div>
+    <div class="footer">
+      <div class="muted">Answered: <span id="answered">0</span></div>
+      <div class="score">Score: <span id="score">0</span></div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="end">
+    <h2>Submitted! ⏱️</h2>
+    <p>Your results are below. <span id="postStatus" class="muted">(Posting…)</span></p>
+    <div class="row">
+      <div class="col">
+        <div class="card" style="background:transparent">
+          <div class="muted">Summary</div>
+          <div class="q" id="summaryName">—</div>
+          <div class="muted">Team: <span id="summaryTeam">—</span></div>
+          <div class="muted">Session: <span id="summarySesh">—</span></div>
+          <div class="score">Final Score: <span id="finalScore">0</span></div>
+          <div class="muted">Items Answered: <span id="finalAns">0</span></div>
+        </div>
+      </div>
+      <div class="col center">
+        <div>
+          <canvas id="qr" width="200" height="200"></canvas>
+          <div class="small" style="text-align:center;margin-top:6px">QR backup</div>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <button class="primary" id="restart">Play Again</button>
+    </div>
+  </section>
+</div>
+
+<!-- Tiny QR generator (qrious) -->
+<script>
+/*! qrious v4.0.2 | MIT | https://github.com/neocotic/qrious */
+!function(){function t(t,e){var r=0,n=0;if(this._canvas=document.createElement("canvas"),this._context=this._canvas.getContext("2d"),this._image=new Image,this._image.onload=function(){this._canvas.width=this._image.width,this._canvas.height=this._image.height,this._context.drawImage(this._image,0,0)}.bind(this),t)if("string"==typeof t)this.set({value:t});else if("object"==typeof t)for(var i in t)this.set(i,t[i]);e&&this.appendTo(e)}t.prototype={appendTo:function(t){t.appendChild(this._canvas)},get:function(t){return this["_"+t]},set:function(t,e){var r;if("object"==typeof t)for(r in t)this.set(r,t[r]);else if(this["_"+t]=e,"value"===t){if(!e)return;var n=new QRiousGenerator({value:e,size:this._size||200,level:this._level||"L"});this._image.src=n.toDataURL()}}};function e(t){this.mode="byte",this.data=t}function r(t){this.typeNumber=-1,this.errorCorrectLevel=QRUtil.QRErrorCorrectLevel.M,this.modules=null,this.moduleCount=0,this.dataList=[],this.dataCache=null,t&&this.addData(t)}r.prototype={addData:function(t){this.dataList.push(new e(t)),this.dataCache=null},isDark:function(t,e){if(0>t||this.moduleCount<=t||0>e||this.moduleCount<=e)throw new Error(t+","+e);return this.modules[t][e]},getModuleCount:function(){return this.moduleCount},make:function(){this.typeNumber=4,this.moduleCount=33,this.modules=new Array(this.moduleCount);for(var t=0;t<this.moduleCount;t++){this.modules[t]=new Array(this.moduleCount);for(var e=0;e<this.moduleCount;e++)this.modules[t][e]=null}QRUtil.setupPositionProbePattern(this,0,0),QRUtil.setupPositionProbePattern(this,this.moduleCount-7,0),QRUtil.setupPositionProbePattern(this,0,this.moduleCount-7),QRUtil.setupTimingPattern(this),QRUtil.setupAlignmentPattern(this),QRUtil.setupTypeInfo(this,!0),QRUtil.mapData(this,QRUtil.createData(this,QRUtil.QRErrorCorrectLevel[this.errorCorrectLevel]||QRUtil.QRErrorCorrectLevel.M))},createDataURL:function(){var t=this.getModuleCount(),e=document.createElement("canvas"),r=e.getContext("2d"),n=this.size||200;e.width=n,e.height=n;var i=n/t,o=Math.ceil(i),a=(n-o*t)/2;r.fillStyle="#fff",r.fillRect(0,0,n,n);for(var s=0;s<t;s++)for(var l=0;l<t;l++)r.fillStyle=this.isDark(s,l)?"#000":"#fff",r.fillRect(Math.round(a+s*i),Math.round(a+l*i),o,o);return e.toDataURL()},toDataURL:function(){this.make();var t=this.createDataURL();return t}};function n(t){this.value=t.value||"",this.size=t.size||200,this.level=t.level||"L"}n.prototype.toDataURL=function(){var t=new r;return t.errorCorrectLevel=this.level,t.addData(this.value),t.size=this.size,t.toDataURL()};var i={QRErrorCorrectLevel:{L:1,M:0,Q:3,H:2},setupPositionProbePattern:function(t,e,r){for(var n=-1;n<=7;n++)if(!(e+n<=-1||t.moduleCount<=e+n))for(var i=-1;i<=7;i++)r+i<=-1||t.moduleCount<=r+i||(t.modules[e+n][r+i]=n>=0&&n<=6&&(0===i||6===i)||i>=0&&i<=6&&(0===n||6===n)||n>=2&&n<=4&&i>=2&&i<=4)},setupTimingPattern:function(t){for(var e=8;e<t.moduleCount-8;e++)null===t.modules[e][6]&&(t.modules[e][6]=e%2==0),null===t.modules[6][e]&&(t.modules[6][e]=e%2==0)},setupAlignmentPattern:function(t){for(var e=[6,26],r=0;r<e.length;r++)for(var n=0;n<e.length;n++){var i=e[r],o=e[n];if(null===t.modules[i][o])for(var a=-2;a<=2;a++)for(var s=-2;s<=2;s++)t.modules[i+a][o+s]=Math.max(Math.abs(a),Math.abs(s))!=1}},setupTypeInfo:function(t,e){for(var r=0;r<15;r++){var n=!e&&1==r%2;null===t.modules[r<6?r: r<8? r+1 : t.moduleCount-15+r][8]&&(t.modules[r<6?r: r+1 : t.moduleCount-15+r][8]=n),null===t.modules[8][r<8?r: r+1]&&(t.modules[8][r<8?r: r+1]=n)}},mapData:function(t,e){for(var r=0,n=t.moduleCount-1,i=t.moduleCount-1,o=!0;i>0;i-=2){6===i&&i--;for(var a=0;a<t.moduleCount;a++){var s=o?t.moduleCount-1-a:a;for(var l=0;l<2;l++)null===t.modules[s][i-l]&&(t.modules[s][i-l]=r<e.length?1==((255&e[r])>>(7-l)&1):!1,r++}o=!o}},createData:function(t,e){for(var r=[],n=0;n<t.dataList.length;n++){var i=t.dataList[n];r=r.concat(this._8bitByte(i.data))}return this._createBytes(r)},_8bitByte:function(t){for(var e=[],r=0;r<t.length;r++)e.push(t.charCodeAt(r));return e},_createBytes:function(t){var e=[];for(var r=0;r<t.length;r+=2){var n=0;if(r<t.length&&(n=255&t[r]),r+1<t.length&&(n<<=8,n|=255&t[r+1]),e.push(n)}return e}};window.QRiousGenerator=n;window.Qrious=t;}();
+</script>
+
+<script>
+// --- Inject pre-config into localStorage on first load ---
+(function(){
+  var baked = {"url": "https://docs.google.com/forms/d/16v8pzhG0NtFsfEb9Min1DHfHtaNBmnd3RPiIEhuO1ZE/formResponse", "session": "entry.1766967032", "name": "entry.1184998956", "team": "entry.1844166355", "score": "entry.1965262930", "answered": "entry.543773904", "time": "entry.1091241280", "token": "entry.87693248"};
+  var need = ["url","session","name","team","score","answered","time","token"];
+  var cfg = null;
+  try { cfg = JSON.parse(localStorage.getItem("formsync")||"null"); } catch(e) {}
+  var changed = false;
+  if(!cfg) { cfg = {}; changed = true; }
+  for(var i=0;i<need.length;i++){
+    var k = need[i];
+    if(!cfg[k]){ cfg[k] = baked[k]; changed = true; }
+  }
+  if(changed){ localStorage.setItem("formsync", JSON.stringify(cfg)); }
+})();
+
+// --- Question Bank (same as previous) ---
+const BANK = (()=>{
+  const when = [
+    ["A scholar keeps opting out even after a private check-in, support, and time to get back on track.","Use Push-In Support",0],
+    ["Student is chewing gum but working quietly.","Do NOT use Push-In Support",1],
+    ["After least-invasive corrections, student still talks during silent work.","Use Push-In Support",0],
+    ["You haven’t privately checked in or contacted family yet.","Do NOT use Push-In Support",1],
+    ["Head down, non-disruptive; reset attempted but continues.","Use Push-In Support",0],
+    ["A safety issue or referral-worthy behavior occurs.","Do NOT use Push-In Support",1],
+    ["Shirt untucked; academics unaffected.","Do NOT use Push-In Support",1],
+    ["After logical consequences and check-ins, student keeps side-talking during a quiz.","Use Push-In Support",0],
+    ["You leveraged family support and stay-in-the-game talk; still refusing work.","Use Push-In Support",0],
+    ["You want help before trying proactive steps.","Do NOT use Push-In Support",1]
+  ].map(([q,ans,flag])=>({type:"binary",q,options:["Use Push-In Support","Do NOT use Push-In Support"],answer:flag,why:ans}));
+
+  const process = [
+    {type:"multi", q:"What must be included when texting the grade Culture Chat to request Push-In? (select all)",
+     options:["Student’s Name","Location","Exact time of day","Quick context","“Push-In Support needed”"], answer:[0,1,3,4]},
+    {type:"multi", q:"When a culture team member arrives, what happens first?",
+     options:["Begin WOW immediately","Check with teacher about what’s been tried","Remove the student to hallway","Start a 5-min timer"], answer:[1]},
+    {type:"multi", q:"Purpose of the WOW conversation is to…",
+     options:["Punish non-compliance","Counsel/learn & help student reflect","Document for suspension","Get a quick apology"], answer:[1]},
+    {type:"multi", q:"After a student commits to expectations, culture should…",
+     options:["Remain ~5 minutes to ensure productivity","Leave immediately","Write a referral","Call family on speaker"], answer:[0]},
+    {type:"multi", q:"If behavior continues even after Push-In…",
+     options:["Keep pushing in repeatedly","Request a referral (removal)","Do nothing","Send the student out quietly"], answer:[1]}
+  ];
+
+  const sendout = [
+    {type:"binary", q:"If a scholar steps out to de-escalate, contact culture immediately.", options:["True","False"], answer:0},
+    {type:"binary", q:"It’s okay to send a student out without notifying culture.", options:["True","False"], answer:1},
+    {type:"binary", q:"Major disruption threatening safety → contact culture immediately.", options:["True","False"], answer:0},
+    {type:"binary", q:"Poor posture with no academic impact → ask for Push-In.", options:["True","False"], answer:1}
+  ];
+
+  return [...when, ...process, ...sendout];
+})();
+
+function $(id){return document.getElementById(id);}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function formatTime(s){const m=Math.floor(s/60), r=s%60; return String(m).padStart(2,"0")+":"+String(r).padStart(2,"0");}
+
+let state = { name:"", team:"", session:"", seconds:300, score:0, answered:0, q:[], idx:0, timer:null, endAt:0 };
+
+function nextQuestion(){
+  if(state.idx>=state.q.length){ endSprint(); return; }
+  const item = state.q[state.idx];
+  $("question").textContent = item.q;
+  $("pill").textContent = (item.type==="multi"?"Multi-select":"Question") + " " + (state.idx+1);
+  const opts = $("options"); opts.innerHTML="";
+  if(item.type==="binary"||item.type==="multi"){
+    item.options.forEach((t,i)=>{
+      const el=document.createElement("div");
+      el.className="opt"; el.textContent=t;
+      el.onclick=()=>{
+        if(item.type==="binary"){
+          const correct = i===item.answer;
+          el.classList.add(correct?"correct":"wrong");
+          state.score += correct?2:0;
+          state.answered++;
+          $("score").textContent = state.score;
+          $("answered").textContent = state.answered;
+          setTimeout(()=>{ state.idx++; nextQuestion(); }, 250);
+        }else{
+          el.classList.toggle("correct");
+        }
+      };
+      opts.appendChild(el);
+    });
+    if(item.type==="multi"){
+      const submit=document.createElement("button");
+      submit.textContent="Submit Selection";
+      submit.style.marginTop="8px";
+      submit.onclick=()=>{
+        const selected=[...opts.querySelectorAll(".opt.correct")].map(el=>[...opts.children].indexOf(el));
+        const ans = item.answer.slice().sort().join(",");
+        const got = selected.slice().sort().join(",");
+        const correct = ans===got;
+        if(!correct){
+          [...opts.children].forEach((el,idx)=>{
+            if(idx<item.options.length){
+              if(item.answer.includes(idx)) el.classList.add("correct");
+              else if(el.classList.contains("correct")) el.classList.add("wrong");
+            }
+          });
+        }
+        state.score += correct?2:0;
+        state.answered++;
+        $("score").textContent = state.score;
+        $("answered").textContent = state.answered;
+        setTimeout(()=>{ state.idx++; nextQuestion(); }, 400);
+      };
+      opts.appendChild(submit);
+    }
+  }
+}
+
+function tick(){
+  const left = Math.max(0, Math.ceil((state.endAt - Date.now())/1000));
+  $("timer").textContent = formatTime(left);
+  if(left<=0){ endSprint(); return; }
+  state.timer = setTimeout(tick, 250);
+}
+
+function startSprint(){
+  state.q = shuffle(BANK.slice());
+  state.idx = 0; state.score=0; state.answered=0;
+  $("score").textContent="0"; $("answered").textContent="0";
+  $("seshTxt").textContent = state.session || "—";
+  $("setup").classList.add("hidden");
+  $("play").classList.remove("hidden");
+  $("syncState").textContent = "Sync ON";
+  $("syncState2").textContent = "Sync ON";
+  state.endAt = Date.now() + state.seconds*1000;
+  tick(); nextQuestion();
+}
+
+function endSprint(){
+  if(state.timer){ clearTimeout(state.timer); state.timer=null; }
+  $("play").classList.add("hidden");
+  $("end").classList.remove("hidden");
+  $("summaryName").textContent = state.name;
+  $("summaryTeam").textContent = state.team || "—";
+  $("summarySesh").textContent = state.session || "—";
+  $("finalScore").textContent = state.score;
+  $("finalAns").textContent = state.answered;
+
+  const stamp = new Date().toISOString().replace('T',' ').slice(0,19);
+  const token = `ARMS|${state.session}|${state.name}|${state.team||"-"}|score:${state.score}|ans:${state.answered}|${stamp}`;
+  const qrobj = new Qrious({ value: token, size: 200, level: 'M' });
+  const canvas = $("qr"); const ctx = canvas.getContext("2d");
+  const img = new Image();
+  img.onload = ()=>{ ctx.clearRect(0,0,200,200); ctx.drawImage(img,0,0,200,200); };
+  img.src = qrobj.get("value");
+
+  // Post to Google Form (pre-config baked in localStorage)
+  try {
+    const cfg = JSON.parse(localStorage.getItem("formsync"));
+    const form = new FormData();
+    form.append(cfg.session, state.session);
+    form.append(cfg.name, state.name);
+    form.append(cfg.team, state.team||"");
+    form.append(cfg.score, String(state.score));
+    form.append(cfg.answered, String(state.answered));
+    form.append(cfg.time, stamp);
+    form.append(cfg.token, token);
+    fetch(cfg.url, { method:"POST", mode:"no-cors", body:form })
+      .then(()=>{ $("postStatus").textContent="Posted to Google Sheet ✔"; })
+      .catch(()=>{ $("postStatus").textContent="Could not post automatically. Use QR as backup."; });
+  } catch(e) {
+    $("postStatus").textContent="Not configured for auto-post. Use QR as backup.";
+  }
+}
+
+$("start").onclick=()=>{
+  state.name = $("name").value.trim(); if(!state.name){ alert("Please enter your name."); return; }
+  state.team = $("team").value.trim();
+  state.session = $("session").value.trim();
+  const secs = parseInt($("seconds").value,10)||300;
+  state.seconds = Math.max(60, Math.min(900, secs));
+  startSprint();
+};
+$("restart").onclick=()=>{ location.reload(); };
+</script>
+</body>
+</html>
